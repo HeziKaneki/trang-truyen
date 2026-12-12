@@ -1,0 +1,2 @@
+- đọc `/mnt/c/users/hezi/documents/obsidian vault/agents/AGENTS.md`
+- Hồ sơ của repo `novel-codex` trong vault nằm tại `/mnt/c/users/hezi/documents/obsidian vault/agents/novel-codex`. Đọc `Document.md` trong thư mục đó để tiếp tục phase hiện tại.

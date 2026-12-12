@@ -1,0 +1,188 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      nodeSelector:
+        novel-storage: "true"
+      containers:
+        - name: web
+          resources:
+            requests:
+              cpu: 150m
+              memory: 256Mi
+          image: hezikaneki/trang-truyen@sha256:a16ebdf3ca0620b1a0ea58b03b99ca602f057313545e742d0d9fd51de94ddc43
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          command:
+            - node
+            - server.js
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/uploads
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            timeoutSeconds: 5
+        - name: proxy
+          resources:
+            requests:
+              cpu: 25m
+              memory: 48Mi
+          image: caddy:2-alpine
+          volumeMounts:
+            - name: uploads
+              mountPath: /srv/uploads
+              readOnly: true
+            - name: proxy
+              mountPath: /etc/caddy
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            timeoutSeconds: 5
+      securityContext:
+        fsGroup: 1000
+      initContainers:
+        - name: upload-permissions
+          image: busybox:1.36
+          command:
+            - chown
+            - '1000:1000'
+            - /uploads
+          volumeMounts:
+            - name: uploads
+              mountPath: /uploads
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: uploads
+        - name: proxy
+          configMap:
+            name: proxy
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      nodeSelector:
+        novel-worker: "true"
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [ubuntu-vm]
+      containers:
+        - name: worker
+          command: ["node_modules/.bin/tsx", "src/server/jobs/worker.ts"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+          image: hezikaneki/trang-truyen@sha256:7d08f3ef4d7cea01eebfe7109c5644f1a63ee78ceca4a47f299f6e3ee2568ba6
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          readinessProbe:
+            exec:
+              command:
+                - node
+                - '-e'
+                - >-
+                  const R=require('ioredis');new R(process.env.REDIS_URL).get('worker:heartbeat').then(t=>process.exit(t
+                  && Date.now()-Number(t)<120000?0:1))
+            timeoutSeconds: 5
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+spec:
+  schedule: 0 2 * * *
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          nodeSelector:
+            novel-storage: "true"
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 48Mi
+              image: postgres:16-alpine
+              command:
+                - sh
+                - /scripts/backup.sh
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: app-secret
+                      key: POSTGRES_PASSWORD
+                - name: PGDATABASE
+                  value: novel
+                - name: PGUSER
+                  value: novel
+                - name: PGHOST
+                  value: postgres
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+                - name: script
+                  mountPath: /scripts
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: backups
+            - name: script
+              configMap:
+                name: backup-script

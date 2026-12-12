@@ -70,3 +70,5 @@ docs/             Kiến trúc, API, giả định, triển khai, kiểm chứng
 ```
 
 Đọc [ARCHITECTURE](docs/ARCHITECTURE.md), [API](docs/API.md), [ASSUMPTIONS](docs/ASSUMPTIONS.md) và [VALIDATION](docs/VALIDATION.md) để biết phạm vi kiểm chứng và các giới hạn cụ thể.
+
+Triển khai Trang Truyện trên cụm K3s của phòng lab theo [hướng dẫn K3s](docs/K3S.md).

@@ -1,0 +1,29 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: schema-
+spec:
+  ttlSecondsAfterFinished: 86400
+  activeDeadlineSeconds: 240
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        novel-storage: "true"
+      containers:
+        - name: schema
+          resources:
+            requests:
+              cpu: 150m
+              memory: 256Mi
+          image: hezikaneki/trang-truyen@sha256:a16ebdf3ca0620b1a0ea58b03b99ca602f057313545e742d0d9fd51de94ddc43
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secret
+          command:
+            - sh
+            - '-ec'
+            - npm run db:migrate && npm run db:seed

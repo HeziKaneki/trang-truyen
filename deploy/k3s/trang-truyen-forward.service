@@ -1,0 +1,8 @@
+[Unit]
+Description=Local port forward for Trang Truyen
+[Service]
+ExecStart=/usr/local/bin/kubectl --kubeconfig=%h/.kube/config -n trang-truyen-k3s port-forward --address=127.0.0.1 svc/web 18080:8080
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=default.target

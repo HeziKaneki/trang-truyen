@@ -1,0 +1,15 @@
+:8080 {
+  encode zstd gzip
+  handle_path /uploads/* {
+    root * /srv/uploads
+    header X-Content-Type-Options nosniff
+    file_server
+  }
+  handle {
+    reverse_proxy 127.0.0.1:3000 {
+      header_up X-Forwarded-Proto http
+      header_up X-Real-IP {remote_host}
+      flush_interval -1
+    }
+  }
+}
